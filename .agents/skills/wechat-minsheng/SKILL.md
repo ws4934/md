@@ -52,6 +52,7 @@ description: >-
 | 强调 | 照 `layout.md` 少量加粗、下划线，不大段加粗 |
 | 配图位置 | 不写「图片」占位，照 `illustration.md` |
 | 来源 | 正文不放链接，文末用参考资料卡 |
+| 人和数据 | 照 `material.md` 的配比：先找人再找数，每层至少一个真实的人，关键数字全文五个以内；`khazix-writer` 和 `human-writing` 里关于数据的要求不能让文章变成数据报告 |
 
 ## 交付
 
