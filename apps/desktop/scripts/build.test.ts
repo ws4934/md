@@ -22,13 +22,11 @@ describe(`copyBundledSkills`, () => {
     await copyBundledSkills(repoSkillsDir, skillsDir)
 
     const skills = await readSkills([skillsDir])
-    expect(skills.map(skill => skill.name).sort()).toEqual([`human-writing`, `khazix-writer`, `wechat-minsheng`])
+    expect(skills.map(skill => skill.name).sort()).toEqual([`khazix-writer`, `wechat-minsheng`])
 
     for (const file of [
       `wechat-minsheng/references/layout.md`,
       `khazix-writer/references/quality-check.md`,
-      `human-writing/references/reality.md`,
-      `human-writing/scripts/check_prose.py`,
     ])
       await expect(fs.access(path.join(skillsDir, file))).resolves.toBeUndefined()
   })
