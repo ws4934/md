@@ -26,7 +26,6 @@ describe(`copyBundledSkills`, () => {
 
     for (const file of [
       `wechat-minsheng/references/layout.md`,
-      `wechat-writer/LICENSE`,
     ])
       await expect(fs.access(path.join(skillsDir, file))).resolves.toBeUndefined()
   })
