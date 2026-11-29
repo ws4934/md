@@ -11,12 +11,15 @@ import AgentThinkingPicker from './AgentThinkingPicker.vue'
 
 const props = withDefaults(defineProps<{
   running?: boolean
+  /** While running, a typed message is sent as an interjection instead of only offering Stop. */
+  interruptible?: boolean
   disabled?: boolean
   placeholder?: string
   menuPlacement?: `up` | `down`
   size?: `panel` | `hero`
 }>(), {
   running: false,
+  interruptible: false,
   disabled: false,
   menuPlacement: `up`,
   size: `panel`,
@@ -111,7 +114,7 @@ const {
   text,
   availableCommands: () => agentStore.availableCommands,
   disabled: () => props.disabled,
-  running: () => props.running,
+  running: () => props.running && !props.interruptible,
   onInsertCommand: insertCommand,
   onSubmit: submit,
 })
@@ -258,7 +261,7 @@ defineExpose({ focus })
 
       <div ref="submitRef" class="agent-composer-submit">
         <button
-          v-if="running"
+          v-if="running && !(interruptible && canSend)"
           type="button"
           :title="t('agent.composer.stop')"
           :aria-label="t('agent.composer.stop')"

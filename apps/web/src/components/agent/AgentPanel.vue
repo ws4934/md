@@ -25,6 +25,7 @@ const {
   sessions,
   isPanelOpen,
   isCurrentSessionRunning,
+  canInterruptCurrentTurn,
   isWaitingPermission,
   selectedAgent,
   currentActivityLabel,
@@ -337,6 +338,7 @@ function onRespondPermission(requestId: string, decision: AcpPermissionDecision)
     <div class="shrink-0 px-3.5 pb-3.5 pt-1.5">
       <AgentComposer
         :running="isCurrentSessionRunning"
+        :interruptible="canInterruptCurrentTurn"
         :disabled="isWaitingPermission"
         :placeholder="isWaitingPermission ? t('agent.composer.waitingPlaceholder') : t('agent.composer.placeholder')"
         menu-placement="up"

@@ -271,6 +271,13 @@ export const useAgentStore = defineStore(`agent`, () => {
     return Boolean(session.acpSessionId && runningAcpSessions.value[session.acpSessionId])
   })
 
+  /** A turn is streaming (not still starting up), so a new message can interrupt it. */
+  const canInterruptCurrentTurn = computed(() => {
+    const session = activeSession.value
+    return Boolean(session && !startingSessionIds.value[session.id]
+      && session.acpSessionId && runningAcpSessions.value[session.acpSessionId])
+  })
+
   const writingPostIds = computed<Set<string>>(() => {
     const ids = new Set<string>()
     for (const s of sessions.value) {
@@ -1726,10 +1733,21 @@ export const useAgentStore = defineStore(`agent`, () => {
     return [...new Set(titles)].slice(0, 200)
   }
 
+  /** Settles once the host has finished a prompt call, including its final article.md sync. */
+  const promptsInFlight = new Map<string, Promise<void>>()
+
   async function sendPrompt(rawText: string, attachments: string[] = []): Promise<void> {
     const text = rawText.trim()
     if (!text || !window.mdDesktop?.acp)
       return
+
+    // Interjection: stop the running turn and wait until its edits are synced back, then send.
+    const interrupted = activeSession.value
+    if (canInterruptCurrentTurn.value && interrupted?.acpSessionId) {
+      const pending = promptsInFlight.get(interrupted.id)
+      await window.mdDesktop.acp.cancelTurn(interrupted.acpSessionId)
+      await pending
+    }
 
     const agent = selectedAgent.value
     if (!agent?.installed) {
@@ -1871,7 +1889,7 @@ export const useAgentStore = defineStore(`agent`, () => {
         }
       }
 
-      await window.mdDesktop.acp.prompt({
+      const turn = window.mdDesktop.acp.prompt({
         sessionId: session.acpSessionId,
         text,
         attachments: plainAttachments,
@@ -1879,6 +1897,14 @@ export const useAgentStore = defineStore(`agent`, () => {
         postTitle,
         otherTitles: otherArticleTitles(postId),
       })
+      const sessionId = session.id
+      promptsInFlight.set(sessionId, turn.then(() => undefined, () => undefined))
+      try {
+        await turn
+      }
+      finally {
+        promptsInFlight.delete(sessionId)
+      }
     }
     catch (error) {
       const message = extractErrorMessage(error)
@@ -2023,6 +2049,7 @@ export const useAgentStore = defineStore(`agent`, () => {
     activeSessionId,
     activeSession,
     isCurrentSessionRunning,
+    canInterruptCurrentTurn,
     writingPostIds,
     isCurrentPostWriting,
     activePendingPermissions,

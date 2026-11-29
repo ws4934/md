@@ -1022,6 +1022,78 @@ describe(`useAgentStore post session isolation`, () => {
     expect(agentStore.activeSession?.postId).toBe(`post-2`)
     expect(agentStore.activeSession?.id).not.toBe(`sess-post-1`)
   })
+  it(`interrupts a running turn when a new message is sent and sends it after the turn settles`, async () => {
+    setActivePinia(createPinia())
+    let emit: ((event: AcpHostEvent) => void) | null = null
+    let finishFirst!: () => void
+    const prompt = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        finishFirst = () => resolve({ stopReason: `cancelled` })
+      }))
+      .mockResolvedValue({ stopReason: `end_turn` })
+    const cancelTurn = vi.fn(async () => {
+      emit!({ type: `turn_finished`, sessionId: `acp-1`, stopReason: `cancelled` })
+      finishFirst()
+    })
+    window.mdDesktop = {
+      isDesktop: true,
+      platform: `darwin`,
+      acp: {
+        listAgents: vi.fn(async () => [{
+          id: `claude`,
+          name: `Claude Code`,
+          command: `claude`,
+          args: [],
+          installed: true,
+          builtin: true,
+          avatar: { letter: `C`, color: `#D97757` },
+        }]),
+        getSettings: vi.fn(async () => createDefaultAcpSettings()),
+        probeAgent: vi.fn(async () => ({
+          agentId: `claude`,
+          models: [],
+          currentModelId: null,
+          modes: [],
+          currentModeId: null,
+          commands: [],
+          probedAt: Date.now(),
+        })),
+        startSession: vi.fn(async () => ({
+          sessionId: `acp-1`,
+          modelId: null,
+          models: [],
+          thinkingLevel: null,
+          thinkingOptions: [],
+          modes: [],
+          currentModeId: null,
+          permissionLevel: `ask` as const,
+          commands: [],
+        })),
+        prompt,
+        cancelTurn,
+        closeSession: vi.fn(async () => undefined),
+        onEvent: vi.fn((listener) => {
+          emit = listener
+          return () => {}
+        }),
+      } as unknown as DesktopAcpApi,
+    } as never
+
+    const { useAgentStore } = await import(`./agent`)
+    const agentStore = useAgentStore()
+    await agentStore.init()
+
+    const first = agentStore.sendPrompt(`Write the article`)
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1))
+    emit!({ type: `turn_started`, sessionId: `acp-1` })
+    expect(agentStore.canInterruptCurrentTurn).toBe(true)
+
+    await agentStore.sendPrompt(`Make it shorter`)
+    await first
+    expect(cancelTurn).toHaveBeenCalledWith(`acp-1`)
+    expect(prompt).toHaveBeenCalledTimes(2)
+    expect(prompt).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: `acp-1`, text: `Make it shorter` }))
+  })
 })
 
 describe(`useAgentStore lifecycle, streaming, probes, and migration regressions`, () => {
