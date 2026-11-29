@@ -178,13 +178,14 @@ Reusable workflows live in [`.agents/skills/`](./.agents/skills/) (canonical). C
 .claude/skills/<name> → ../../.agents/skills/<name>
 ```
 
-| Skill             | When to use                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| `git-commit`      | Commit changes with Conventional Commits (`/git-commit` or "commit my changes")       |
-| `create-pr`       | Create a GitHub pull request (`/create-pr` or "open a PR")                            |
-| `wechat-svg`      | WeChat SVG whitelist, bubbling-group interaction, paste compatibility (`/wechat-svg`) |
-| `wechat-minsheng` | 公众号「民生写实」：选题、找材料、写正文、排版、配图 (`/wechat-minsheng`)             |
+| Skill             | When to use                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------- |
+| `git-commit`      | Commit changes with Conventional Commits (`/git-commit` or "commit my changes")               |
+| `create-pr`       | Create a GitHub pull request (`/create-pr` or "open a PR")                                    |
+| `wechat-svg`      | WeChat SVG whitelist, bubbling-group interaction, paste compatibility (`/wechat-svg`)         |
+| `wechat-minsheng` | 公众号「民生写实」：账号设定、选题、排版、配图，正文交给 `wechat-writer` (`/wechat-minsheng`) |
+| `wechat-writer`   | 公众号正文写作：读者、判断、核实、初稿、自审，改编自 wewrite (`/wechat-writer`)               |
 
 Invoke manually: `/skill-name` in Cursor or Claude Code; OpenCode uses the `skill` tool.
 
-`wechat-minsheng` 由 `apps/desktop/scripts/build.ts` 的 `BUNDLED_SKILLS` 打进桌面端。它的 `references/writing.md` 改编自 [wewrite](https://github.com/imraywang/wewrite)（commit `365dcae`，MIT）。
+`wechat-minsheng`、`wechat-writer` 由 `apps/desktop/scripts/build.ts` 的 `BUNDLED_SKILLS` 打进桌面端。`wechat-writer` 改编自 [wewrite](https://github.com/imraywang/wewrite)（commit `365dcae`，MIT）。
