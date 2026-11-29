@@ -25,7 +25,7 @@ description: >-
 
 ## 流程
 
-1. 选题、起标题：`references/topics.md`，用户已经给了题目就跳过
+1. 选题、起标题：`references/topics.md`。用户已经给了题目就不用再选题，标题照样按里面的要求起
 2. 正文：`wechat-writer`
 3. 排版：`references/layout.md`
 4. 配图：`references/illustration.md`，用户要封面或插图时
