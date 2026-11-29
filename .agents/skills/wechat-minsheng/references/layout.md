@@ -19,7 +19,7 @@
 
 用得上才用，一篇挑两三种就够。组件单独占一行，前后空一行；标签和属性里只放纯文字，属性里要引号就写「」。
 
-- 导语：`<LeadQuote>正文里最戳人的一句</LeadQuote>`，放在标题下面
+- 导语：`<LeadQuote>正文里最戳人的一句</LeadQuote>`，放在正文最前面
 - 换层：`<Divider />`，正文不分小标题、不编号、不用列表，换层就放一个
 - 一笔账：`<BillCard title="……" items='[{"label":"房贷","value":"6200 元"}]' total="……" note="出处或假设" />`，只想突出一个总数就用 `<StatCard value="……" unit="元" label="……" />`
 - 几个数比大小：`<BarChart title="……" items='[{"label":"北京","value":4800}]' unit="元" note="出处" />`，`value` 只写数字

@@ -1,7 +1,12 @@
-/** First `# ` heading outside fenced code blocks, or `` when the article has none. */
+import { parseFrontMatter } from '@md/core/utils'
+
+/** Front matter `title`, else the first `# ` heading outside fenced code blocks, else ``. */
 export function markdownTitle(content: string): string {
+  const { attributes, body } = parseFrontMatter(content)
+  if (typeof attributes.title === `string` && attributes.title.trim())
+    return attributes.title.trim()
   let fence: string | null = null
-  for (const line of content.split(`\n`)) {
+  for (const line of body.split(`\n`)) {
     const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
     if (marker) {
       if (!fence)

@@ -175,7 +175,7 @@ function articleContextLines(postTitle: string | undefined, articlePath: string,
     `Article file path: ${articlePath}`,
     ...(attachmentsText ? [attachmentsText] : []),
     `Edit "${articlePath}" directly on disk to update the article.`,
-    `Start the article with a single \`# \` title line; the editor names the document after it.`,
+    `Put the article title in YAML front matter at the very top (\`---\` / \`title: ...\` / \`---\`). The editor names the document after it and does not render it, so do not repeat the title as a heading.`,
   ]
 }
 

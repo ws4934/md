@@ -1840,6 +1840,7 @@ describe(`buildPromptText`, () => {
     const params = { sessionId: `s`, text: `Write an intro`, content: ``, postTitle: `T` }
     const first = buildPromptText(params, `/w/article.md`, true)
     expect(first).toContain(`Article file path: /w/article.md`)
+    expect(first).toContain(`title: ...`)
     expect(first).toContain(`[!NOTE]`)
     expect(first).toContain(`<TipBlock`)
     expect(first.endsWith(`Write an intro`)).toBe(true)
