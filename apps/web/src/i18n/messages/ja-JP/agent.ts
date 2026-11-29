@@ -144,6 +144,15 @@ export default {
       statusRejected: `拒否済み`,
       statusCancelled: `キャンセル済み`,
     },
+    question: {
+      otherPlaceholder: `または自分で入力…`,
+      answerPlaceholder: `回答を入力…`,
+      submit: `送信`,
+      skip: `スキップ`,
+      statusAnswered: `回答済み`,
+      statusSkipped: `スキップ済み`,
+      statusCancelled: `キャンセル済み`,
+    },
     settings: {
       title: `Agents`,
       subtitle: `ACP 経由でローカル CLI を呼び出します。Agent はこのマシン上で動作します。`,

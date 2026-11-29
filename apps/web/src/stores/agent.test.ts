@@ -218,6 +218,7 @@ describe(`useAgentStore thinking level state`, () => {
         modeId: params.modeId ?? null,
       })),
       respondPermission: vi.fn(async () => undefined),
+      respondQuestion: vi.fn(async () => undefined),
       closeSession: vi.fn(async () => undefined),
       readWorkspaceImage: vi.fn(async () => ({ data: new Uint8Array(), mimeType: `image/png`, filename: `x.png` })),
       onEvent: vi.fn((listener) => {
@@ -1318,6 +1319,62 @@ describe(`useAgentStore lifecycle, streaming, probes, and migration regressions`
     const closedTool = items.find(i => i.type === `tool_call`)
     if (closedTool?.type === `tool_call`)
       expect(closedTool.tool.status).toBe(`failed`)
+  })
+
+  it(`shows agent questions as cards, sends the answer, and cancels open ones on session_closed`, async () => {
+    setActivePinia(createPinia())
+    let emit!: (event: AcpHostEvent) => void
+    const respondQuestion = vi.fn(async () => undefined)
+    window.mdDesktop = {
+      isDesktop: true,
+      platform: `darwin`,
+      acp: {
+        listAgents: vi.fn(async () => []),
+        getSettings: vi.fn(async () => createDefaultAcpSettings()),
+        respondQuestion,
+        onEvent: vi.fn((listener) => {
+          emit = listener
+          return () => {}
+        }),
+      } as unknown as DesktopAcpApi,
+    } as never
+
+    const { useAgentStore } = await import(`./agent`)
+    const agentStore = useAgentStore()
+    await agentStore.init()
+    agentStore.sessions.push({
+      id: `s-ask`,
+      acpSessionId: `acp-ask`,
+      agentId: `md-api`,
+      modelId: null,
+      postId: `post-1`,
+      title: `Ask`,
+      items: [],
+      updatedAt: 1,
+    })
+    agentStore.activeSessionId = `s-ask`
+
+    const request = (requestId: string) => ({
+      requestId,
+      sessionId: `acp-ask`,
+      message: `Which topic?`,
+      fields: [{ name: `choice`, required: false, options: [{ value: `A`, title: `A` }] }],
+    })
+    emit({ type: `question_requested`, sessionId: `acp-ask`, request: request(`q-1`) })
+    expect(agentStore.activeSession!.items).toMatchObject([{ type: `question`, id: `q-1`, request: { message: `Which topic?` } }])
+    expect(agentStore.isWaitingPermission).toBe(true)
+
+    await agentStore.respondQuestion(`q-1`, { action: `accept`, content: { choice: `A` } })
+    expect(respondQuestion).toHaveBeenCalledWith({ sessionId: `acp-ask`, requestId: `q-1`, outcome: { action: `accept`, content: { choice: `A` } } })
+
+    emit({ type: `question_resolved`, sessionId: `acp-ask`, requestId: `q-1`, outcome: { action: `accept`, content: { choice: `A` } } })
+    expect(agentStore.isWaitingPermission).toBe(false)
+
+    emit({ type: `question_requested`, sessionId: `acp-ask`, request: request(`q-2`) })
+    expect(agentStore.isWaitingPermission).toBe(true)
+    emit({ type: `session_closed`, sessionId: `acp-ask` })
+    expect(agentStore.isWaitingPermission).toBe(false)
+    expect(agentStore.activeSession!.items[1]).toMatchObject({ type: `question`, outcome: { action: `cancel` } })
   })
 
   it(`isolates historical agent switches, empty-draft agent switches, permission modes, startSession cancellation, and post-scoped deletion`, async () => {

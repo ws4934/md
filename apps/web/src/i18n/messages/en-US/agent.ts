@@ -144,6 +144,15 @@ export default {
       statusRejected: `Denied`,
       statusCancelled: `Cancelled`,
     },
+    question: {
+      otherPlaceholder: `Or type your own…`,
+      answerPlaceholder: `Type your answer…`,
+      submit: `Submit`,
+      skip: `Skip`,
+      statusAnswered: `Answered`,
+      statusSkipped: `Skipped`,
+      statusCancelled: `Cancelled`,
+    },
     settings: {
       title: `Agents`,
       subtitle: `Invoke local CLIs over ACP. Agents run directly on your machine.`,

@@ -7,6 +7,7 @@ import type {
   AcpPermissionLevel,
   AcpProbeResult,
   AcpPromptParams,
+  AcpQuestionOutcome,
   AcpSettings,
   AcpSlashCommand,
   AcpStartSessionParams,
@@ -968,6 +969,14 @@ export class AcpHost {
     if (!managed)
       return
     managed.session.respondPermission(params.requestId, params.decision, params.optionId)
+  }
+
+  respondQuestion(params: {
+    sessionId: string
+    requestId: string
+    outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>
+  }): void {
+    this.sessions.get(params.sessionId)?.session.respondQuestion(params.requestId, params.outcome)
   }
 
   /** Reads an image file the agent wrote inside its own workspace; anything outside it is refused. */

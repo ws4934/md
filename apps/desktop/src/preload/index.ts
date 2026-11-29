@@ -93,6 +93,7 @@ const desktopBridge: DesktopBridge = {
       decision: AcpPermissionDecision
       optionId?: string
     }) => ipcRenderer.invoke(IPC_CHANNELS.ACP_RESPOND_PERMISSION, params),
+    respondQuestion: params => ipcRenderer.invoke(IPC_CHANNELS.ACP_RESPOND_QUESTION, params),
     closeSession: sessionId => ipcRenderer.invoke(IPC_CHANNELS.ACP_CLOSE_SESSION, sessionId),
     readWorkspaceImage: params => ipcRenderer.invoke(IPC_CHANNELS.ACP_READ_WORKSPACE_IMAGE, params),
     onEvent: (listener: (event: AcpHostEvent) => void) =>

@@ -8,6 +8,8 @@ import type {
   AcpPermissionRequest,
   AcpPlanEntry,
   AcpProbeResult,
+  AcpQuestionOutcome,
+  AcpQuestionRequest,
   AcpSettings,
   AcpSlashCommand,
   AcpThinkingOption,
@@ -59,6 +61,7 @@ export type AgentTimelineItem
       resolvedOutcome?: AcpPermissionDecision | `cancelled`
       timestamp: number
     }
+    | { type: `question`, id: string, request: AcpQuestionRequest, outcome?: AcpQuestionOutcome, timestamp: number }
     | { type: `error`, id: string, message: string, timestamp: number }
 
 export interface AgentConversationSession {
@@ -135,6 +138,8 @@ function sanitizeItemForStorage(item: AgentTimelineItem): AgentTimelineItem {
       resolvedOutcome: item.resolvedOutcome ?? `cancelled`,
     }
   }
+  if (item.type === `question` && !item.outcome)
+    return { ...item, outcome: { action: `cancel` } }
   return item
 }
 
@@ -306,7 +311,11 @@ export const useAgentStore = defineStore(`agent`, () => {
       .map(item => item.request)
   })
 
-  const isWaitingPermission = computed(() => activePendingPermissions.value.length > 0)
+  // A pending question card also waits on the user, like a permission card.
+  const isWaitingPermission = computed(() =>
+    activePendingPermissions.value.length > 0
+    || Boolean(activeSession.value?.items.some(item => item.type === `question` && !item.outcome)),
+  )
 
   const selectedAgent = computed<AcpAgentStatus | undefined>(() =>
     agents.value.find(a => a.id === selectedAgentId.value)
@@ -725,6 +734,10 @@ export const useAgentStore = defineStore(`agent`, () => {
         item.resolvedOutcome = `cancelled`
         changed = true
       }
+      else if (item.type === `question` && !item.outcome) {
+        item.outcome = { action: `cancel` }
+        changed = true
+      }
       else if (item.type === `tool_call` && (item.tool.status === `in_progress` || item.tool.status === `pending`)) {
         item.tool = { ...item.tool, status: `failed` }
         changed = true
@@ -1038,6 +1051,31 @@ export const useAgentStore = defineStore(`agent`, () => {
         )
         if (item && item.type === `permission`)
           item.resolvedOutcome = event.decision
+        break
+      }
+      case `question_requested`: {
+        const session = findSessionByAcpId(event.sessionId)
+        if (!session)
+          return
+        const last = session.items[session.items.length - 1]
+        if (last?.type === `assistant`) {
+          finalizeAssistantThought(last)
+          last.streaming = false
+        }
+        session.items.push({
+          type: `question`,
+          id: event.request.requestId,
+          request: event.request,
+          timestamp: Date.now(),
+        })
+        trimLiveItems(session)
+        break
+      }
+      case `question_resolved`: {
+        const session = findSessionByAcpId(event.sessionId)
+        const item = session?.items.find(i => i.type === `question` && i.id === event.requestId)
+        if (item?.type === `question`)
+          item.outcome = event.outcome
         break
       }
       case `article_synced`: {
@@ -1958,6 +1996,16 @@ export const useAgentStore = defineStore(`agent`, () => {
     })
   }
 
+  async function respondQuestion(
+    requestId: string,
+    outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>,
+  ): Promise<void> {
+    const acpId = activeSession.value?.acpSessionId
+    if (!acpId || !window.mdDesktop?.acp)
+      return
+    await window.mdDesktop.acp.respondQuestion({ sessionId: acpId, requestId, outcome })
+  }
+
   async function updateSettings(patch: Partial<AcpSettings>): Promise<void> {
     if (!window.mdDesktop?.acp)
       return
@@ -2084,6 +2132,7 @@ export const useAgentStore = defineStore(`agent`, () => {
     sendPrompt,
     stopTurn,
     respondPermission,
+    respondQuestion,
     updateSettings,
     addCustomAgent,
     removeCustomAgent,

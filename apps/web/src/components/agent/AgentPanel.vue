@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AcpPermissionDecision } from '@md/shared/types'
+import type { AcpPermissionDecision, AcpQuestionOutcome } from '@md/shared/types'
 import type { AgentTimelineItem as TimelineItem } from '@/stores/agent'
 import { ArrowDown, History, LoaderCircle, PanelRightClose, Plus, Trash2 } from '@lucide/vue'
 import {
@@ -182,6 +182,10 @@ function onSend(payload: { text: string, attachments: string[] }) {
 function onRespondPermission(requestId: string, decision: AcpPermissionDecision) {
   void agentStore.respondPermission(requestId, decision)
 }
+
+function onRespondQuestion(requestId: string, outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>) {
+  void agentStore.respondQuestion(requestId, outcome)
+}
 </script>
 
 <template>
@@ -297,6 +301,7 @@ function onRespondPermission(requestId: string, decision: AcpPermissionDecision)
             :block="block"
             :acp-session-id="activeSession?.acpSessionId"
             @respond-permission="onRespondPermission"
+            @respond-question="onRespondQuestion"
           />
 
           <div

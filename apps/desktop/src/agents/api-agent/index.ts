@@ -1,6 +1,7 @@
 import type {
   AgentContext,
   ContentBlock,
+  CreateElicitationResponse,
   NewSessionResponse,
   RequestPermissionResponse,
   SessionConfigOption,
@@ -55,6 +56,8 @@ interface SessionState {
   activeAbort: AbortController | null
   skills: SkillEntry[]
   mcpClients: McpStdioClient[]
+  /** The client renders form elicitations, so ask_user can put a question card in front of the user. */
+  canAskUser: boolean
 }
 
 const AVAILABLE_MODES: SessionMode[] = API_AGENT_MODES.map(m => ({ ...m }))
@@ -518,6 +521,30 @@ async function emitUpdate(client: AgentContext, sessionId: string, update: Recor
   })
 }
 
+/** Resolves to null when the turn is aborted before the client answers the request. */
+async function untilAborted<T>(request: Promise<T>, abortSignal: AbortSignal): Promise<T | null> {
+  // Guard unhandled rejection if abort wins the race before the client resolves the RPC.
+  request.catch(() => undefined)
+
+  let onAbort: (() => void) | undefined
+  const abortPromise = new Promise<null>((resolve) => {
+    if (abortSignal.aborted) {
+      resolve(null)
+      return
+    }
+    onAbort = () => resolve(null)
+    abortSignal.addEventListener(`abort`, onAbort, { once: true })
+  })
+
+  try {
+    return await Promise.race([request, abortPromise])
+  }
+  finally {
+    if (onAbort)
+      abortSignal.removeEventListener(`abort`, onAbort)
+  }
+}
+
 async function requestToolPermission(params: {
   client: AgentContext
   session: SessionState
@@ -540,7 +567,7 @@ async function requestToolPermission(params: {
   if (session.alwaysAllowedKinds.has(kind))
     return true
 
-  const permissionPromise = client.request<RequestPermissionResponse>(`session/request_permission`, {
+  const response = await untilAborted(client.request<RequestPermissionResponse>(`session/request_permission`, {
     sessionId: session.id,
     toolCall: {
       toolCallId,
@@ -556,29 +583,7 @@ async function requestToolPermission(params: {
       { optionId: `opt_allow_always`, name: `Allow always`, kind: `allow_always` },
       { optionId: `opt_reject_once`, name: `Reject`, kind: `reject_once` },
     ],
-  })
-
-  // Guard unhandled rejection if abort wins the race before the client resolves the RPC.
-  permissionPromise.catch(() => undefined)
-
-  let onAbort: (() => void) | undefined
-  const abortPromise = new Promise<null>((resolve) => {
-    if (abortSignal.aborted) {
-      resolve(null)
-      return
-    }
-    onAbort = () => resolve(null)
-    abortSignal.addEventListener(`abort`, onAbort, { once: true })
-  })
-
-  let response: RequestPermissionResponse | null
-  try {
-    response = await Promise.race([permissionPromise, abortPromise])
-  }
-  finally {
-    if (onAbort)
-      abortSignal.removeEventListener(`abort`, onAbort)
-  }
+  }), abortSignal)
 
   if (!response || abortSignal.aborted)
     return false
@@ -1276,6 +1281,48 @@ function buildToolsForTurn(params: {
     },
   })
 
+  const askUserTool = tool({
+    description: `Ask the user one question and wait for the answer. Use it only for a decision that is genuinely the user's and that the request does not settle, such as which topic or title to go with. Never ask for facts you can look up, and do not stop to ask in the middle of writing. Offer 2-4 short options; the user can also type their own answer.`,
+    inputSchema: z.object({
+      question: z.string().min(1).describe(`The question, in the user's language`),
+      options: z.array(z.object({
+        label: z.string().min(1).describe(`Short option text, in the user's language`),
+        description: z.string().optional().describe(`Optional one-line explanation of the option`),
+      })).min(2).max(4),
+    }),
+    execute: async ({ question, options }) => {
+      if (abortSignal.aborted)
+        return { ok: false, error: `Cancelled` }
+
+      const response = await untilAborted(client.request<CreateElicitationResponse>(`elicitation/create`, {
+        sessionId: session.id,
+        mode: `form`,
+        message: question,
+        requestedSchema: {
+          type: `object`,
+          properties: {
+            choice: {
+              type: `string`,
+              oneOf: options.map(o => ({ const: o.label, title: o.label, ...(o.description ? { description: o.description } : {}) })),
+            },
+            other: { type: `string` },
+          },
+        },
+      }), abortSignal)
+
+      if (!response || abortSignal.aborted || response.action === `cancel`)
+        return { ok: false, error: `Cancelled` }
+      const content = response.action === `accept`
+        ? (response as { content?: Record<string, unknown> | null }).content ?? {}
+        : {}
+      const other = typeof content.other === `string` ? content.other.trim() : ``
+      const answer = other || (typeof content.choice === `string` ? content.choice : ``)
+      if (!answer)
+        return { ok: false, skipped: true, note: `The user skipped the question. Decide yourself and keep going.` }
+      return { ok: true, answer }
+    },
+  })
+
   const tools: ToolSet = {
     read_article: readArticleTool,
     edit_article: editArticleTool,
@@ -1284,6 +1331,7 @@ function buildToolsForTurn(params: {
     read_file: readFileTool,
     write_file: writeFileTool,
     load_skill: loadSkillTool,
+    ...(session.canAskUser ? { ask_user: askUserTool } : {}),
   }
 
   for (const mcpClient of session.mcpClients) {
@@ -1558,6 +1606,7 @@ async function main(): Promise<void> {
   const config = loadRuntimeConfig()
   runtimeSecretForFatalLog = config.apiKey
   const sessions = new Map<string, SessionState>()
+  let clientCanAskUser = false
 
   const closeAllSessions = async (): Promise<void> => {
     const active = [...sessions.values()]
@@ -1587,6 +1636,7 @@ async function main(): Promise<void> {
 
   const acpAgent = createAcpAgent({ name: `md-api-agent` })
     .onRequest(`initialize`, ({ params }) => {
+      clientCanAskUser = Boolean(params.clientCapabilities?.elicitation?.form)
       return {
         protocolVersion: params.protocolVersion ?? PROTOCOL_VERSION,
         agentCapabilities: {
@@ -1627,6 +1677,7 @@ async function main(): Promise<void> {
         activeAbort: null,
         skills,
         mcpClients,
+        canAskUser: clientCanAskUser,
       }
       sessions.set(sessionId, session)
 

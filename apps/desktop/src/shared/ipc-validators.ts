@@ -3,6 +3,7 @@ import type {
   AcpPermissionDecision,
   AcpPermissionLevel,
   AcpPromptParams,
+  AcpQuestionOutcome,
   AcpSettings,
   AcpStartSessionParams,
   DesktopAiProtocol,
@@ -38,6 +39,8 @@ const MAX_ARTICLE_CONTENT_CHARS = 10 * 1024 * 1024
 const MAX_ARGS_COUNT = 64
 const MAX_ATTACHMENTS_COUNT = 32
 const MAX_OTHER_TITLES_COUNT = 200
+const MAX_QUESTION_FIELDS = 32
+const MAX_QUESTION_ANSWER_CHARS = 8000
 const MAX_ENV_ENTRIES = 128
 const MAX_MODELS_LIST_COUNT = 2000
 
@@ -502,6 +505,35 @@ export function validateRespondPermissionParams(raw: unknown): {
     decision: obj.decision as AcpPermissionDecision,
     ...(optionId !== undefined ? { optionId } : {}),
   }
+}
+
+export function validateRespondQuestionParams(raw: unknown): {
+  sessionId: string
+  requestId: string
+  outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>
+} {
+  const obj = assertPlainObject(raw, `params`)
+  const sessionId = validateIdArg(obj.sessionId, `params.sessionId`)
+  const requestId = validateIdArg(obj.requestId, `params.requestId`)
+  const outcome = assertPlainObject(obj.outcome, `params.outcome`)
+  if (outcome.action === `decline`)
+    return { sessionId, requestId, outcome: { action: `decline` } }
+  if (outcome.action !== `accept`)
+    throw new Error(`Invalid params.outcome.action`)
+  const rawContent = assertPlainObject(outcome.content, `params.outcome.content`)
+  const entries = Object.entries(rawContent)
+  if (entries.length > MAX_QUESTION_FIELDS)
+    throw new RangeError(`params.outcome.content exceeds maximum count of ${MAX_QUESTION_FIELDS}`)
+  const content: Record<string, string> = {}
+  for (const [key, value] of entries) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key) || key.length > MAX_ID_CHARS)
+      throw new Error(`Invalid params.outcome.content key`)
+    content[key] = assertString(value, `params.outcome.content.${key}`, {
+      maxLength: MAX_QUESTION_ANSWER_CHARS,
+      disallowNullByte: true,
+    })
+  }
+  return { sessionId, requestId, outcome: { action: `accept`, content } }
 }
 
 export function validateReadWorkspaceImageParams(raw: unknown): {

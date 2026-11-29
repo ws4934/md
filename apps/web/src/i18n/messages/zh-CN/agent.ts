@@ -144,6 +144,15 @@ export default {
       statusRejected: `已拒绝`,
       statusCancelled: `已取消`,
     },
+    question: {
+      otherPlaceholder: `或者自己写…`,
+      answerPlaceholder: `输入你的回答…`,
+      submit: `确定`,
+      skip: `跳过`,
+      statusAnswered: `已回答`,
+      statusSkipped: `已跳过`,
+      statusCancelled: `已取消`,
+    },
     settings: {
       title: `Agents`,
       subtitle: `通过 ACP 调用本机的 CLI，Agent 在本地运行。`,

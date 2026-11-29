@@ -9,6 +9,7 @@ export type AssistantTimelineItem = Extract<AgentTimelineItem, { type: `assistan
 export type UserTimelineItem = Extract<AgentTimelineItem, { type: `user` }>
 export type PlanTimelineItem = Extract<AgentTimelineItem, { type: `plan` }>
 export type PermissionTimelineItem = Extract<AgentTimelineItem, { type: `permission` }>
+export type QuestionTimelineItem = Extract<AgentTimelineItem, { type: `question` }>
 
 export type TimelineDisplayBlock
   = | { kind: `user`, id: string, item: UserTimelineItem, isTurnStart: boolean }
@@ -25,6 +26,7 @@ export type TimelineDisplayBlock
       followedByContent: boolean
     }
     | { kind: `permission`, id: string, item: PermissionTimelineItem }
+    | { kind: `question`, id: string, item: QuestionTimelineItem }
     | { kind: `error_group`, id: string, items: ErrorTimelineItem[] }
 
 export type ToolVisualCategory
@@ -388,6 +390,7 @@ type CachedBlockEntry
       request: PermissionTimelineItem[`request`]
       resolvedOutcome: PermissionTimelineItem[`resolvedOutcome`]
     }
+    | { kind: `question`, block: Extract<TimelineDisplayBlock, { kind: `question` }>, outcome: QuestionTimelineItem[`outcome`] }
     | { kind: `tool_group`, block: Extract<TimelineDisplayBlock, { kind: `tool_group` }>, sig: string }
     | { kind: `error_group`, block: Extract<TimelineDisplayBlock, { kind: `error_group` }>, messages: string[] }
 
@@ -531,6 +534,19 @@ export function groupTimelineItems(items: readonly AgentTimelineItem[]): Timelin
           request: item.request,
           resolvedOutcome: item.resolvedOutcome,
         })
+        blocks.push(block)
+      }
+      continue
+    }
+
+    if (item.type === `question`) {
+      const cached = blockCache.get(rawKey)
+      if (cached?.kind === `question` && cached.block.item === item && cached.outcome === item.outcome) {
+        blocks.push(cached.block)
+      }
+      else {
+        const block: Extract<TimelineDisplayBlock, { kind: `question` }> = { kind: `question`, id: item.id, item }
+        blockCache.set(rawKey, { kind: `question`, block, outcome: item.outcome })
         blocks.push(block)
       }
       continue

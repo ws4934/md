@@ -12,6 +12,7 @@ import {
   validatePromptParams,
   validateReadWorkspaceImageParams,
   validateRespondPermissionParams,
+  validateRespondQuestionParams,
   validateSetModelParams,
   validateSetPermissionModeParams,
   validateSetThinkingLevelParams,
@@ -222,6 +223,16 @@ describe(`ipc-validators`, () => {
       requestId: `r1`,
       decision: `approve_all`,
     })).toThrow(/decision/)
+
+    expect(validateRespondQuestionParams({
+      sessionId: `s1`,
+      requestId: `r1`,
+      outcome: { action: `accept`, content: { choice: `A`, other: `` } },
+    })).toEqual({ sessionId: `s1`, requestId: `r1`, outcome: { action: `accept`, content: { choice: `A`, other: `` } } })
+    expect(validateRespondQuestionParams({ sessionId: `s1`, requestId: `r1`, outcome: { action: `decline`, content: { x: `y` } } }))
+      .toEqual({ sessionId: `s1`, requestId: `r1`, outcome: { action: `decline` } })
+    expect(() => validateRespondQuestionParams({ sessionId: `s1`, requestId: `r1`, outcome: { action: `cancel` } })).toThrow(/action/)
+    expect(() => validateRespondQuestionParams({ sessionId: `s1`, requestId: `r1`, outcome: { action: `accept`, content: { n: 1 } } })).toThrow(/string/)
 
     expect(validateReadWorkspaceImageParams({ sessionId: `s1`, path: `images/out.png` })).toEqual({
       sessionId: `s1`,

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { API_MODEL_AGENT_ID } from '@md/shared/types'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import { afterAll, afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { generateAndSaveWorkspaceImage } from '../../agents/shared/image-client'
 import { readSkills } from '../../agents/shared/skills'
 import { AcpHost, buildPromptText } from '../acp/host'
@@ -227,6 +227,58 @@ async function startFakeOpenAiServer(apiKey = `sk-test-openai-secret`): Promise<
             delta: { role: `assistant`, content: `Edit result: ${toolResultText}` },
             finish_reason: null,
           }],
+        })
+        writeSseChunk(res, {
+          id,
+          object: `chat.completion.chunk`,
+          created,
+          model: modelId,
+          choices: [{ index: 0, delta: {}, finish_reason: `stop` }],
+        })
+        res.write(`data: [DONE]\n\n`)
+        res.end()
+        return
+      }
+
+      // ask_user scenario: step 1 asks a question, step 2 echoes the tool result.
+      if (latestUserText.includes(`TRIGGER_ASK_USER`)) {
+        if (lastRole === `user`) {
+          const args = JSON.stringify({
+            question: `Which topic?`,
+            options: [{ label: `Topic A`, description: `First` }, { label: `Topic B` }],
+          })
+          writeSseChunk(res, {
+            id,
+            object: `chat.completion.chunk`,
+            created,
+            model: modelId,
+            choices: [{
+              index: 0,
+              delta: {
+                role: `assistant`,
+                tool_calls: [{ index: 0, id: `call_ask_1`, type: `function`, function: { name: `ask_user`, arguments: args } }],
+              },
+              finish_reason: null,
+            }],
+          })
+          writeSseChunk(res, {
+            id,
+            object: `chat.completion.chunk`,
+            created,
+            model: modelId,
+            choices: [{ index: 0, delta: {}, finish_reason: `tool_calls` }],
+          })
+          res.write(`data: [DONE]\n\n`)
+          res.end()
+          return
+        }
+
+        writeSseChunk(res, {
+          id,
+          object: `chat.completion.chunk`,
+          created,
+          model: modelId,
+          choices: [{ index: 0, delta: { role: `assistant`, content: `Ask result: ${String(lastMsg?.content ?? ``)}` }, finish_reason: null }],
         })
         writeSseChunk(res, {
           id,
@@ -1173,6 +1225,72 @@ describe(`api model ACP agent end-to-end through AcpHost`, () => {
     expect(turn2Text).toContain(`Hello from mock-gpt-mini (turns=2, effort=high)`)
     expect(fakeServer.chatRequests[1].model).toBe(`mock-gpt-mini`)
     expect(fakeServer.chatRequests[1].reasoning_effort).toBe(`high`)
+  }, 20_000)
+
+  it(`asks the user through a question card and returns the answer, a skip, or a stop to the model`, async () => {
+    const fakeServer = await startFakeOpenAiServer()
+    const events: AcpHostEvent[] = []
+    let answer: `choice` | `other` | `skip` | `none` = `choice`
+
+    const { host } = await createWiredHost(fakeServer, {
+      onEvent: (event) => {
+        events.push(event)
+        if (event.type !== `question_requested` || answer === `none`)
+          return
+        const { sessionId, request } = event
+        if (answer === `skip`)
+          host.respondQuestion({ sessionId, requestId: request.requestId, outcome: { action: `decline` } })
+        else if (answer === `other`)
+          host.respondQuestion({ sessionId, requestId: request.requestId, outcome: { action: `accept`, content: { choice: `Topic A`, other: `My own topic` } } })
+        else
+          host.respondQuestion({ sessionId, requestId: request.requestId, outcome: { action: `accept`, content: { choice: `Topic B` } } })
+      },
+    })
+
+    const started = await host.startSession({
+      agentId: API_MODEL_AGENT_ID,
+      permissionLevel: `bypass`,
+      postId: `post-ask`,
+      postTitle: `Ask Test`,
+      content: `# Ask\n`,
+    })
+    const ask = () => host.prompt({ sessionId: started.sessionId, text: `TRIGGER_ASK_USER`, content: `# Ask\n`, postTitle: `Ask Test` })
+    const replyText = () => events
+      .filter((e): e is Extract<AcpHostEvent, { type: `message_chunk` }> => e.type === `message_chunk`)
+      .map(e => e.text)
+      .join(``)
+
+    // 1. The question reaches the UI even in bypass mode, and the picked option goes back to the model.
+    await ask()
+    const asked = events.find((e): e is Extract<AcpHostEvent, { type: `question_requested` }> => e.type === `question_requested`)
+    expect(asked?.request.message).toBe(`Which topic?`)
+    expect(asked?.request.fields).toEqual([
+      { name: `choice`, required: false, options: [{ value: `Topic A`, title: `Topic A`, description: `First` }, { value: `Topic B`, title: `Topic B` }] },
+      { name: `other`, required: false },
+    ])
+    expect(events.some(e => e.type === `question_resolved` && e.outcome.action === `accept`)).toBe(true)
+    expect(replyText()).toContain(`Topic B`)
+
+    // 2. A typed answer wins over the selected option.
+    events.length = 0
+    answer = `other`
+    await ask()
+    expect(replyText()).toContain(`My own topic`)
+
+    // 3. Skipping tells the model to decide by itself.
+    events.length = 0
+    answer = `skip`
+    await ask()
+    expect(replyText()).toContain(`skipped`)
+
+    // 4. Stopping the turn cancels the open question card.
+    events.length = 0
+    answer = `none`
+    const pending = ask()
+    await vi.waitFor(() => expect(events.some(e => e.type === `question_requested`)).toBe(true))
+    await host.cancelTurn(started.sessionId)
+    expect((await pending).stopReason).toBe(`cancelled`)
+    expect(events.some(e => e.type === `question_resolved` && e.outcome.action === `cancel`)).toBe(true)
   }, 20_000)
 
   it(`enforces permission ask/reject/allow/auto_edits/plan and emits article_synced on edit`, async () => {

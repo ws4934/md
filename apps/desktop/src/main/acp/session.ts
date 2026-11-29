@@ -2,6 +2,8 @@ import type {
   AgentCapabilities,
   ClientConnection,
   ContentBlock,
+  CreateElicitationRequest,
+  CreateElicitationResponse,
   CreateTerminalRequest,
   KillTerminalRequest,
   McpServer,
@@ -19,6 +21,7 @@ import type {
   AcpModeInfo,
   AcpModelInfo,
   AcpPermissionDecision,
+  AcpQuestionOutcome,
   AcpSlashCommand,
   AcpThinkingOption,
   AcpToolCallItem,
@@ -54,6 +57,7 @@ import {
   isMethodNotFoundError,
   mapPermissionRequest,
   mapPlanToEntries,
+  mapQuestionRequest,
   mergeToolCallSnapshot,
   resolveCurrentModelFromConfigOptions,
   selectAutoAcceptOption,
@@ -228,6 +232,7 @@ export class AcpSession {
   private earlyUpdates: SessionNotification[] = []
   private toolCalls = new Map<string, AcpToolCallItem>()
   private pendingPermissions = new Map<string, PendingPermission>()
+  private pendingQuestions = new Map<string, (response: CreateElicitationResponse) => void>()
   private alwaysAllowedKinds = new Set<AcpToolKind>()
   private terminals = new Map<string, ManagedTerminal>()
 
@@ -303,12 +308,13 @@ export class AcpSession {
     return this.activeTurn
   }
 
+  /** Waiting on the user: a permission card or a question card. */
   get hasPendingPermission(): boolean {
-    return this.pendingPermissions.size > 0
+    return this.pendingPermissions.size > 0 || this.pendingQuestions.size > 0
   }
 
   get isActive(): boolean {
-    return !this.closed && (this.activeTurn || this.pendingPermissions.size > 0)
+    return !this.closed && (this.activeTurn || this.hasPendingPermission)
   }
 
   get childProcess(): ChildProcess | null {
@@ -432,6 +438,7 @@ export class AcpSession {
       return
 
     this.cancelAllPendingPermissions()
+    this.cancelAllPendingQuestions()
     try {
       await withTimeout(
         this.connection.agent.notify(`session/cancel`, { sessionId: this._sessionId }),
@@ -797,6 +804,16 @@ export class AcpSession {
     }
   }
 
+  respondQuestion(requestId: string, outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>): void {
+    const resolve = this.pendingQuestions.get(requestId)
+    if (!resolve)
+      return
+    this.pendingQuestions.delete(requestId)
+    resolve(outcome)
+    if (this._sessionId)
+      this.emit({ type: `question_resolved`, sessionId: this._sessionId, requestId, outcome })
+  }
+
   close(): Promise<void> {
     this.closedIntentionally = true
     return this.beginClose()
@@ -811,6 +828,7 @@ export class AcpSession {
     this.closed = true
 
     this.cancelAllPendingPermissions()
+    this.cancelAllPendingQuestions()
     this.processFailureGuard?.dispose()
     this.processFailureGuard = null
 
@@ -940,6 +958,9 @@ export class AcpSession {
       .onRequest(`session/request_permission`, ({ params }) => {
         return this.handlePermissionRequest(params)
       })
+      .onRequest(`elicitation/create`, ({ params }) => {
+        return this.handleQuestionRequest(params)
+      })
       .onRequest(`terminal/create`, ({ params }) => {
         return this.handleCreateTerminal(params)
       })
@@ -964,6 +985,7 @@ export class AcpSession {
         clientCapabilities: {
           fs: { ...DEFAULT_CLIENT_CAPABILITIES.fs },
           terminal: DEFAULT_CLIENT_CAPABILITIES.terminal,
+          elicitation: { form: {} },
         },
         clientInfo: {
           name: `doocs-md-desktop`,
@@ -1324,6 +1346,29 @@ export class AcpSession {
     })
 
     return responsePromise
+  }
+
+  private handleQuestionRequest(params: CreateElicitationRequest): Promise<CreateElicitationResponse> {
+    const sessionId = this._sessionId
+    if (this.closed || !sessionId)
+      return Promise.resolve({ action: `cancel` })
+    const request = mapQuestionRequest(randomUUID(), sessionId, params)
+    if (!request)
+      return Promise.resolve({ action: `decline` })
+    const response = new Promise<CreateElicitationResponse>((resolve) => {
+      this.pendingQuestions.set(request.requestId, resolve)
+    })
+    this.emit({ type: `question_requested`, sessionId, request })
+    return response
+  }
+
+  private cancelAllPendingQuestions(): void {
+    for (const [requestId, resolve] of this.pendingQuestions.entries()) {
+      resolve({ action: `cancel` })
+      if (this._sessionId)
+        this.emit({ type: `question_resolved`, sessionId: this._sessionId, requestId, outcome: { action: `cancel` } })
+    }
+    this.pendingQuestions.clear()
   }
 
   private cancelAllPendingPermissions(): void {

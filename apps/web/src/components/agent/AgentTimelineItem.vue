@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AcpPermissionDecision } from '@md/shared/types'
+import type { AcpPermissionDecision, AcpQuestionOutcome } from '@md/shared/types'
 import type { TimelineDisplayBlock } from '@/lib/agent/timeline-blocks'
 import { Check, Copy, Paperclip } from '@lucide/vue'
 import { cleanDisplayPath } from '@/lib/agent/timeline-blocks'
@@ -9,6 +9,7 @@ import AgentErrorGroup from './AgentErrorGroup.vue'
 import AgentMarkdown from './AgentMarkdown.vue'
 import AgentPermissionCard from './AgentPermissionCard.vue'
 import AgentPlanSteps from './AgentPlanSteps.vue'
+import AgentQuestionCard from './AgentQuestionCard.vue'
 import AgentThinkingBlock from './AgentThinkingBlock.vue'
 import AgentToolGroup from './AgentToolGroup.vue'
 
@@ -19,6 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   respondPermission: [requestId: string, decision: AcpPermissionDecision]
+  respondQuestion: [requestId: string, outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>]
 }>()
 
 const { t } = useI18n()
@@ -28,6 +30,11 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null
 function onRespondPermission(decision: AcpPermissionDecision) {
   if (props.block.kind === `permission`)
     emit(`respondPermission`, props.block.item.request.requestId, decision)
+}
+
+function onRespondQuestion(outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>) {
+  if (props.block.kind === `question`)
+    emit(`respondQuestion`, props.block.item.request.requestId, outcome)
 }
 
 async function copyText(value: string) {
@@ -169,6 +176,14 @@ onBeforeUnmount(() => {
     :request="block.item.request"
     :resolved-outcome="block.item.resolvedOutcome"
     @respond="onRespondPermission"
+  />
+
+  <!-- Inline question card -->
+  <AgentQuestionCard
+    v-else-if="block.kind === 'question'"
+    :request="block.item.request"
+    :outcome="block.item.outcome"
+    @respond="onRespondQuestion"
   />
 
   <!-- Grouped / deduplicated error card -->

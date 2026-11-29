@@ -161,6 +161,8 @@ function getBlockSignature(block: TimelineDisplayBlock): unknown[] {
       return [block.kind, block.item, block.item.tool, block.item.tool.status, block.item.tool.error, block.item.tool.unifiedDiff]
     case `permission`:
       return [block.kind, block.item, block.item.request, block.item.resolvedOutcome]
+    case `question`:
+      return [block.kind, block.item, block.item.outcome]
     case `tool_group`:
       return [
         block.kind,

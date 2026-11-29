@@ -1,4 +1,5 @@
 import type {
+  CreateElicitationRequest,
   NewSessionResponse,
   PermissionOption,
   Plan,
@@ -19,6 +20,8 @@ import type {
   AcpPermissionDecision,
   AcpPermissionRequest,
   AcpPlanEntry,
+  AcpQuestionField,
+  AcpQuestionRequest,
   AcpThinkingOption,
   AcpToolCallItem,
   AcpToolKind,
@@ -542,6 +545,47 @@ export function mapPermissionRequest(
       kind: opt.kind,
     })),
   }
+}
+
+/**
+ * Maps a session-scoped form elicitation to a question card. Only string fields (free text or a
+ * single choice via `enum` / `oneOf`) are rendered; anything else returns null so the caller declines.
+ */
+export function mapQuestionRequest(
+  requestId: string,
+  sessionId: string,
+  params: CreateElicitationRequest,
+): AcpQuestionRequest | null {
+  if (params.mode !== `form` || !(`sessionId` in params) || params.sessionId !== sessionId)
+    return null
+  const schema = (params as { requestedSchema?: { properties?: Record<string, unknown>, required?: string[] | null } }).requestedSchema
+  const properties = Object.entries(schema?.properties ?? {})
+  if (properties.length === 0)
+    return null
+  const required = new Set(schema?.required ?? [])
+  const fields: AcpQuestionField[] = []
+  for (const [name, raw] of properties) {
+    const prop = raw as {
+      type?: unknown
+      title?: string | null
+      description?: string | null
+      enum?: string[] | null
+      oneOf?: Array<{ const: string, title: string, description?: string | null }> | null
+    }
+    if (prop.type !== `string`)
+      return null
+    const options = prop.oneOf?.length
+      ? prop.oneOf.map(o => ({ value: o.const, title: o.title || o.const, ...(o.description ? { description: o.description } : {}) }))
+      : prop.enum?.map(v => ({ value: v, title: v }))
+    fields.push({
+      name,
+      required: required.has(name),
+      ...(prop.title ? { title: prop.title } : {}),
+      ...(prop.description ? { description: prop.description } : {}),
+      ...(options?.length ? { options } : {}),
+    })
+  }
+  return { requestId, sessionId, message: params.message, fields }
 }
 
 // Allow once only: an "always" answer would write a permanent grant into the agent's own settings.

@@ -22,7 +22,7 @@ import { probeAcpAgent, ProbeCache } from './probe'
 import { buildAgentEnv, buildWindowsCmdLine, quoteWindowsArg } from './process'
 import { AcpRegistry } from './registry'
 import { AcpSession, appendUtf8RingChunk, decodeUtf8Ring, DEFAULT_CLIENT_CAPABILITIES } from './session'
-import { buildPermissionResponse, mergeToolCallSnapshot, resolveCurrentModelFromConfigOptions, selectAutoAcceptOption } from './translator'
+import { buildPermissionResponse, mapQuestionRequest, mergeToolCallSnapshot, resolveCurrentModelFromConfigOptions, selectAutoAcceptOption } from './translator'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const FAKE_AGENT_SCRIPT = path.resolve(__dirname, `../../../scripts/fake-acp-agent.mjs`)
@@ -80,7 +80,7 @@ describe(`createSafeNdJsonStream`, () => {
 })
 
 describe(`acpSession`, () => {
-  it(`defaults clientCapabilities.fs to readTextFile/writeTextFile false with terminal true`, async () => {
+  it(`defaults clientCapabilities.fs to readTextFile/writeTextFile false with terminal and form elicitation`, async () => {
     expect(DEFAULT_CLIENT_CAPABILITIES).toEqual({
       fs: { readTextFile: false, writeTextFile: false },
       terminal: true,
@@ -99,6 +99,7 @@ describe(`acpSession`, () => {
     expect(session.initializeMeta?.receivedClientCapabilities).toEqual({
       fs: { readTextFile: false, writeTextFile: false },
       terminal: true,
+      elicitation: { form: {} },
     })
   })
 
@@ -1253,6 +1254,35 @@ describe(`performance and reliability guards (P-1, P-2, O-1, O-2, O-5)`, () => {
       claude: `model-3`,
       codex: `model-2`,
     })
+  })
+})
+
+describe(`mapQuestionRequest`, () => {
+  const form = (properties: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    sessionId: `s1`,
+    mode: `form`,
+    message: `Pick one`,
+    requestedSchema: { type: `object`, properties, required: [`pick`] },
+    ...extra,
+  }) as never
+
+  it(`maps string fields with enum or oneOf choices`, () => {
+    expect(mapQuestionRequest(`r1`, `s1`, form({ pick: { type: `string`, enum: [`a`, `b`] }, note: { type: `string`, title: `Note` } }))).toEqual({
+      requestId: `r1`,
+      sessionId: `s1`,
+      message: `Pick one`,
+      fields: [
+        { name: `pick`, required: true, options: [{ value: `a`, title: `a` }, { value: `b`, title: `b` }] },
+        { name: `note`, required: false, title: `Note` },
+      ],
+    })
+  })
+
+  it(`returns null for forms it cannot render or that belong to another session`, () => {
+    expect(mapQuestionRequest(`r1`, `s1`, form({ pick: { type: `boolean` } }))).toBeNull()
+    expect(mapQuestionRequest(`r1`, `s1`, form({}))).toBeNull()
+    expect(mapQuestionRequest(`r1`, `s1`, form({ pick: { type: `string` } }, { sessionId: `other` }))).toBeNull()
+    expect(mapQuestionRequest(`r1`, `s1`, { sessionId: `s1`, mode: `url`, message: `Open`, url: `https://x`, elicitationId: `e1` } as never)).toBeNull()
   })
 })
 

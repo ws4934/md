@@ -170,6 +170,34 @@ export interface AcpPermissionRequest {
 
 export type AcpPermissionDecision = `allow_once` | `allow_always` | `reject`
 
+export interface AcpQuestionOption {
+  value: string
+  title: string
+  description?: string
+}
+
+/** One text field of an agent question; with `options` it is a single choice. */
+export interface AcpQuestionField {
+  name: string
+  title?: string
+  description?: string
+  required: boolean
+  options?: AcpQuestionOption[]
+}
+
+/** A form the agent asks the user to fill in (ACP `elicitation/create`, string fields only). */
+export interface AcpQuestionRequest {
+  requestId: string
+  sessionId: string
+  message: string
+  fields: AcpQuestionField[]
+}
+
+export type AcpQuestionOutcome
+  = | { action: `accept`, content: Record<string, string> }
+    | { action: `decline` }
+    | { action: `cancel` }
+
 export type AcpHostEvent
   = | { type: `session_created`, sessionId: string, agentId: string, modelId: string | null, postId: string, title: string }
     | { type: `session_closed`, sessionId: string, reason?: string }
@@ -182,6 +210,8 @@ export type AcpHostEvent
     | { type: `tool_call`, sessionId: string, tool: AcpToolCallItem }
     | { type: `permission_requested`, sessionId: string, request: AcpPermissionRequest }
     | { type: `permission_resolved`, sessionId: string, requestId: string, decision: AcpPermissionDecision | `cancelled` }
+    | { type: `question_requested`, sessionId: string, request: AcpQuestionRequest }
+    | { type: `question_resolved`, sessionId: string, requestId: string, outcome: AcpQuestionOutcome }
     | { type: `article_synced`, sessionId: string, postId: string, content: string }
     | { type: `model_changed`, sessionId: string, modelId: string | null }
     | { type: `thinking_changed`, sessionId: string, thinkingLevel: string | null, thinkingOptions?: AcpThinkingOption[] }
@@ -248,6 +278,11 @@ export interface DesktopAcpApi {
     requestId: string
     decision: AcpPermissionDecision
     optionId?: string
+  }) => Promise<void>
+  respondQuestion: (params: {
+    sessionId: string
+    requestId: string
+    outcome: Exclude<AcpQuestionOutcome, { action: `cancel` }>
   }) => Promise<void>
   closeSession: (sessionId: string) => Promise<void>
   /** Reads an image the agent saved inside its session workspace (for upload to the user's image host). */

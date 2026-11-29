@@ -42,6 +42,7 @@ import {
   validatePromptParams,
   validateReadWorkspaceImageParams,
   validateRespondPermissionParams,
+  validateRespondQuestionParams,
   validateSetModelParams,
   validateSetPermissionModeParams,
   validateSetThinkingLevelParams,
@@ -541,6 +542,8 @@ function registerIpc(
     host.setPermissionMode(validateSetPermissionModeParams(params)))
   handleTrustedIpc(IPC_CHANNELS.ACP_RESPOND_PERMISSION, (_event, params) =>
     host.respondPermission(validateRespondPermissionParams(params)))
+  handleTrustedIpc(IPC_CHANNELS.ACP_RESPOND_QUESTION, (_event, params) =>
+    host.respondQuestion(validateRespondQuestionParams(params)))
   handleTrustedIpc(IPC_CHANNELS.ACP_CLOSE_SESSION, (_event, sessionId) =>
     host.closeSession(validateIdArg(sessionId, `sessionId`)))
   handleTrustedIpc(IPC_CHANNELS.ACP_READ_WORKSPACE_IMAGE, (_event, params) =>
