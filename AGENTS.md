@@ -184,7 +184,7 @@ Reusable workflows live in [`.agents/skills/`](./.agents/skills/) (canonical). C
 | `create-pr`       | Create a GitHub pull request (`/create-pr` or "open a PR")                                    |
 | `wechat-svg`      | WeChat SVG whitelist, bubbling-group interaction, paste compatibility (`/wechat-svg`)         |
 | `wechat-minsheng` | 公众号「民生写实」：账号设定、选题、排版、配图，正文交给 `wechat-writer` (`/wechat-minsheng`) |
-| `wechat-writer`   | 公众号共鸣文正文写法，从 10 万+ 生活类文章整理 (`/wechat-writer`)                             |
+| `wechat-writer`   | 公众号民生文正文写法：把一件事的来龙去脉讲透 (`/wechat-writer`)                               |
 
 Invoke manually: `/skill-name` in Cursor or Claude Code; OpenCode uses the `skill` tool.
 
