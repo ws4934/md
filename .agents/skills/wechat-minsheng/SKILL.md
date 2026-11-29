@@ -25,7 +25,7 @@ description: >-
 
 ## 流程
 
-1. 选题、起标题：`references/topics.md`。用户已经给了题目就不用再选题，标题照样按里面的要求起
+1. 选题、起标题：`references/topics.md`。用户没给题目，就按里面的要求出三个选题，每个配好标题，让用户挑一个再写；有提问工具就用它，选项写标题，说明写一句切口。用户已经给了题目就不用再选题，标题照样按里面的要求起
 2. 正文：`wechat-writer`
 3. 排版：`references/layout.md`
 4. 配图：`references/illustration.md`，用户要封面或插图时
