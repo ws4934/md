@@ -20,7 +20,7 @@
 跟着这篇的内容选，不是每篇都要配卡片。组件单独占一行，前后空一行；标签和属性里只放纯文字，属性里要引号就写「」。
 
 - 导语：`<LeadQuote>一句话点出全文</LeadQuote>`，放在正文最前面，不和正文里的句子重复
-- 换层：`<Divider />`，正文不分小标题、不编号、不用列表，换层就放一个
+- 换层：`<Divider />`，只在话题真正转向时放，一篇两三处就够。正文不分小标题、不编号、不用列表
 - 突出一个数：`<StatCard value="……" unit="元" label="……" />`
 - 几个数比大小：`<BarChart title="……" items='[{"label":"北京","value":4800}]' unit="元" note="出处" />`，`value` 只写数字
 - 前后对比：`<CompareCard beforeTitle="以前" before="……" afterTitle="现在" after="……" />`
