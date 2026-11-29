@@ -21,7 +21,7 @@
 
 - 导语：`<LeadQuote>正文里最戳人的一句</LeadQuote>`，放在正文最前面
 - 换层：`<Divider />`，正文不分小标题、不编号、不用列表，换层就放一个
-- 一笔账：`<BillCard title="……" items='[{"label":"房贷","value":"6200 元"}]' total="……" note="出处或假设" />`，只想突出一个总数就用 `<StatCard value="……" unit="元" label="……" />`
+- 几项开销列在一起：`<BillCard title="……" items='[{"label":"房贷","value":"6200 元"}]' total="……" note="出处或假设" />`，只想突出一个总数就用 `<StatCard value="……" unit="元" label="……" />`
 - 几个数比大小：`<BarChart title="……" items='[{"label":"北京","value":4800}]' unit="元" note="出处" />`，`value` 只写数字
 - 前后对比：`<CompareCard beforeTitle="以前" before="……" afterTitle="现在" after="……" />`
 - 这些年怎么变的：`<Timeline items='[{"time":"2016 年","text":"……"}]' />`
