@@ -19,13 +19,13 @@
 
 按内容适当选用。组件单独占一行，前后空一行；标签和属性里只放纯文字，属性里要引号就写「」。
 
-- 导语：`<LeadQuote>正文里最戳人的一句</LeadQuote>`，放在正文最前面
+- 导语：`<LeadQuote>一句话点出全文</LeadQuote>`，放在正文最前面，不和正文里的句子重复
 - 换层：`<Divider />`，正文不分小标题、不编号、不用列表，换层就放一个
 - 几项开销列在一起：`<BillCard title="……" items='[{"label":"房贷","value":"6200 元"}]' total="……" note="出处或假设" />`，只想突出一个总数就用 `<StatCard value="……" unit="元" label="……" />`
 - 几个数比大小：`<BarChart title="……" items='[{"label":"北京","value":4800}]' unit="元" note="出处" />`，`value` 只写数字
 - 前后对比：`<CompareCard beforeTitle="以前" before="……" afterTitle="现在" after="……" />`
 - 这些年怎么变的：`<Timeline items='[{"time":"2016 年","text":"……"}]' />`
-- 给那种感受起名字：`<TermCard term="……" desc="……" source="出处" />`
+- 解释一个有出处的说法或政策名词：`<TermCard term="……" desc="……" source="出处" />`
 - 出处：文末 `<SourceList items='["作者《标题》，年份"]' />`
 
 ## 正文
