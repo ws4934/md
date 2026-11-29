@@ -1402,6 +1402,8 @@ function buildToolsForTurn(params: {
   return tools
 }
 
+const STOPPED_TURN_NOTE = `[The user stopped this turn before it finished. Edits already made to article.md are kept.]`
+
 async function runPromptTurn(params: {
   config: ApiAgentRuntimeConfig
   session: SessionState
@@ -1418,6 +1420,14 @@ async function runPromptTurn(params: {
   else
     requestSignal?.addEventListener(`abort`, onRequestAbort, { once: true })
 
+  let turnMessages: ModelMessage[] = []
+  // Keep a stopped turn's request in history so a follow-up like "continue" still has it.
+  const recordCancelled = (): `cancelled` => {
+    if (turnMessages.length > 0)
+      session.messages = trimMessageHistory([...turnMessages, { role: `assistant`, content: STOPPED_TURN_NOTE }])
+    return `cancelled`
+  }
+
   try {
     const expandedUserText = await expandSlashSkill(userText, session)
     const currentDiskArticle = await readConfinedArticleSafe(session.cwd)
@@ -1429,7 +1439,7 @@ async function runPromptTurn(params: {
       ? `[System note: article.md was updated outside this conversation since the previous turn (for example, local images/... paths were uploaded to hosted URLs or the user edited the article). Call read_article to inspect the latest article.md before calling edit_article or write_article.]\n\n${expandedUserText}`
       : expandedUserText
 
-    const turnMessages: ModelMessage[] = [
+    turnMessages = [
       ...session.messages,
       { role: `user`, content: effectiveUserText },
     ]
@@ -1517,7 +1527,7 @@ async function runPromptTurn(params: {
     }
 
     if (abortController.signal.aborted)
-      return `cancelled`
+      return recordCancelled()
 
     const response = await result.response
     session.messages = trimMessageHistory([...turnMessages, ...response.messages])
@@ -1525,7 +1535,7 @@ async function runPromptTurn(params: {
   }
   catch (error) {
     if (abortController.signal.aborted || (error instanceof Error && error.name === `AbortError`))
-      return `cancelled`
+      return recordCancelled()
     const rawMessage = error instanceof Error ? error.message : String(error)
     throw RequestError.internalError(undefined, redactSecret(rawMessage, config.apiKey))
   }

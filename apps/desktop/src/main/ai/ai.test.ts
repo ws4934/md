@@ -1303,6 +1303,17 @@ describe(`api model ACP agent end-to-end through AcpHost`, () => {
     const cancelledRes = await promptPromise
     expect(cancelledRes.stopReason).toBe(`cancelled`)
 
+    // The stopped request stays in history, so a follow-up turn still sees it.
+    await host.prompt({
+      sessionId: started.sessionId,
+      text: `Continue please`,
+      content: `# Title\n\nOld intro paragraph.\n`,
+      postTitle: `Image Test`,
+    })
+    const followUp = JSON.stringify(fakeServer.chatRequests[fakeServer.chatRequests.length - 1].messages)
+    expect(followUp).toContain(`TRIGGER_SLOW_STREAM`)
+    expect(followUp).toContain(`stopped this turn`)
+
     // 3. Non-API CLI agent receives the md-image MCP server in session/new.
     const cliEvents: AcpHostEvent[] = []
     const cliStarted = await host.startSession({
