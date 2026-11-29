@@ -33,6 +33,7 @@ import {
   normalizeDesktopLayoutWidths,
 } from '@/lib/agent/desktop-layout'
 import { findLocalImageRefs, replaceImageRefs } from '@/lib/agent/workspace-images'
+import { markdownTitle } from '@/lib/post/article-title'
 import { store } from '@/storage'
 import { useEditorStore } from '@/stores/editor'
 import { usePostStore } from '@/stores/post'
@@ -582,7 +583,17 @@ export const useAgentStore = defineStore(`agent`, () => {
         editorStore.applyMinimalContent(content)
     }
     const existing = postStore.getPostById(postId)
-    if (existing && existing.content !== content)
+    if (!existing)
+      return
+    // Name the document after the article's `#` title while it is still a placeholder,
+    // or still the title taken from the previous version (the user has not renamed it).
+    const title = markdownTitle(content)
+    const placeholder = !existing.title.trim()
+      || existing.title === t(`agent.newArticle.untitled`)
+      || existing.title === t(`common.unnamed`)
+    if (title && title !== existing.title && (placeholder || existing.title === markdownTitle(existing.content)))
+      postStore.renamePost(postId, title)
+    if (existing.content !== content)
       postStore.updatePostContent(postId, content)
   }
 
@@ -1704,6 +1715,17 @@ export const useAgentStore = defineStore(`agent`, () => {
     await persistSessions()
   }
 
+  /** Named titles of the user's other articles, newest first, for the agent's duplicate check. */
+  function otherArticleTitles(postId: string): string[] {
+    const placeholders = new Set([``, t(`agent.newArticle.untitled`), t(`common.unnamed`)])
+    const titles = postStore.posts
+      .filter(p => p.id !== postId)
+      .sort((a, b) => new Date(b.updateDatetime).getTime() - new Date(a.updateDatetime).getTime())
+      .map(p => p.title.replace(/\s+/g, ` `).trim().slice(0, 200))
+      .filter(title => !placeholders.has(title))
+    return [...new Set(titles)].slice(0, 200)
+  }
+
   async function sendPrompt(rawText: string, attachments: string[] = []): Promise<void> {
     const text = rawText.trim()
     if (!text || !window.mdDesktop?.acp)
@@ -1855,6 +1877,7 @@ export const useAgentStore = defineStore(`agent`, () => {
         attachments: plainAttachments,
         content,
         postTitle,
+        otherTitles: otherArticleTitles(postId),
       })
     }
     catch (error) {

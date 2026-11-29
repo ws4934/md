@@ -180,6 +180,20 @@ describe(`ipc-validators`, () => {
       content: `# Body`,
       postTitle: `Title`,
     })).toThrow(/line breaks/)
+    expect(validatePromptParams({
+      sessionId: `s1`,
+      text: `Write`,
+      content: ``,
+      postTitle: `Title`,
+      otherTitles: [`Old`],
+    })).toMatchObject({ otherTitles: [`Old`] })
+    expect(() => validatePromptParams({
+      sessionId: `s1`,
+      text: `Write`,
+      content: ``,
+      postTitle: `Title`,
+      otherTitles: [`a\nb`],
+    })).toThrow(/line breaks/)
 
     expect(validateSetModelParams({ sessionId: `s1`, modelId: `gpt-5` })).toEqual({
       sessionId: `s1`,

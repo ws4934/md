@@ -37,6 +37,7 @@ const MAX_PROMPT_TEXT_CHARS = 1024 * 1024
 const MAX_ARTICLE_CONTENT_CHARS = 10 * 1024 * 1024
 const MAX_ARGS_COUNT = 64
 const MAX_ATTACHMENTS_COUNT = 32
+const MAX_OTHER_TITLES_COUNT = 200
 const MAX_ENV_ENTRIES = 128
 const MAX_MODELS_LIST_COUNT = 2000
 
@@ -418,6 +419,9 @@ export function validatePromptParams(raw: unknown): AcpPromptParams {
     : undefined
   const content = assertString(obj.content, `params.content`, { maxLength: MAX_ARTICLE_CONTENT_CHARS })
   const postTitle = assertString(obj.postTitle, `params.postTitle`, { maxLength: MAX_TITLE_CHARS, disallowNullByte: true })
+  const otherTitles = obj.otherTitles !== undefined
+    ? assertStringArray(obj.otherTitles, `params.otherTitles`, MAX_OTHER_TITLES_COUNT, MAX_TITLE_CHARS, { disallowNullOrNewline: true })
+    : undefined
 
   return {
     sessionId,
@@ -425,6 +429,7 @@ export function validatePromptParams(raw: unknown): AcpPromptParams {
     ...(attachments !== undefined ? { attachments } : {}),
     content,
     postTitle,
+    ...(otherTitles !== undefined ? { otherTitles } : {}),
   }
 }
 

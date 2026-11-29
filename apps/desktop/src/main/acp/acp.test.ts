@@ -1845,6 +1845,14 @@ describe(`buildPromptText`, () => {
     expect(first.endsWith(`Write an intro`)).toBe(true)
     expect(buildPromptText(params, `/w/article.md`, false)).not.toContain(`[Writing rules]`)
   })
+
+  it(`lists the user's other articles on the first turn only`, () => {
+    const params = { sessionId: `s`, text: `Write`, content: ``, postTitle: `T`, otherTitles: [`旧文章 A`, `旧文章 B`] }
+    const first = buildPromptText(params, `/w/article.md`, true)
+    expect(first).toContain(`Do not write a duplicate`)
+    expect(first).toContain(`- 旧文章 B`)
+    expect(buildPromptText(params, `/w/article.md`, false)).not.toContain(`旧文章`)
+  })
 })
 
 describe(`skills in agent workspaces`, () => {

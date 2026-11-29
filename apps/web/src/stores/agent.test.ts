@@ -66,6 +66,8 @@ vi.mock(`@/stores/editor`, () => ({
   }),
 }))
 
+const otherPostsMock: { id: string, title: string, content: string, updateDatetime: Date }[] = []
+
 vi.mock(`@/stores/post`, () => ({
   usePostStore: () => ({
     get currentPostId() {
@@ -74,10 +76,17 @@ vi.mock(`@/stores/post`, () => ({
     get currentPost() {
       return postMock
     },
+    get posts() {
+      return [postMock, ...otherPostsMock]
+    },
     getPostById: (id: string) => (id === postMock.id ? postMock : undefined),
     updatePostContent: (id: string, content: string) => {
       if (id === postMock.id)
         postMock.content = content
+    },
+    renamePost: (id: string, title: string) => {
+      if (id === postMock.id)
+        postMock.title = title
     },
   }),
 }))
@@ -679,6 +688,37 @@ describe(`useAgentStore workspace image upload`, () => {
     uploadMock.mockClear()
   })
 
+  it(`names a placeholder document after the synced article title and follows later title edits`, async () => {
+    setActivePinia(createPinia())
+    let emit: ((event: AcpHostEvent) => void) | null = null
+    window.mdDesktop = {
+      acp: {
+        listAgents: vi.fn(async () => []),
+        getSettings: vi.fn(async () => createDefaultAcpSettings()),
+        onEvent: vi.fn((listener) => {
+          emit = listener
+          return () => {}
+        }),
+      } as unknown as DesktopAcpApi,
+    } as never
+    const { useAgentStore } = await import(`./agent`)
+    await useAgentStore().init()
+    postMock.title = `agent.newArticle.untitled`
+    postMock.content = ``
+
+    emit!({ type: `article_synced`, sessionId: `sess-t`, postId: `post-1`, content: `# 第一版标题\n\n正文` })
+    expect(postMock.title).toBe(`第一版标题`)
+    emit!({ type: `article_synced`, sessionId: `sess-t`, postId: `post-1`, content: `# 第二版标题\n\n正文` })
+    expect(postMock.title).toBe(`第二版标题`)
+
+    // A title the user picked is kept.
+    postMock.title = `我自己的名字`
+    emit!({ type: `article_synced`, sessionId: `sess-t`, postId: `post-1`, content: `# 第三版标题\n\n正文` })
+    expect(postMock.title).toBe(`我自己的名字`)
+    postMock.title = `Test Post`
+    postMock.content = `# Test`
+  })
+
   it(`uploads agent-saved images on article sync, rewrites paths, and reports read failures once`, async () => {
     setActivePinia(createPinia())
     let emit: ((event: AcpHostEvent) => void) | null = null
@@ -960,7 +1000,13 @@ describe(`useAgentStore post session isolation`, () => {
     editorMock.activePostId = `post-1`
     editorMock.content = `# Old Post 1 Content`
 
+    otherPostsMock.push(
+      { id: `old`, title: `旧文章`, content: ``, updateDatetime: new Date(1) },
+      { id: `new`, title: `新文章`, content: ``, updateDatetime: new Date(2) },
+      { id: `blank`, title: `agent.newArticle.untitled`, content: ``, updateDatetime: new Date(3) },
+    )
     await agentStore.sendPrompt(`Draft post 2`)
+    otherPostsMock.length = 0
 
     expect(closeSession).not.toHaveBeenCalled()
     expect(startSession).toHaveBeenCalledWith(expect.objectContaining({
@@ -971,6 +1017,7 @@ describe(`useAgentStore post session isolation`, () => {
     expect(prompt).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: `acp-post-2`,
       content: ``,
+      otherTitles: [`新文章`, `旧文章`],
     }))
     expect(agentStore.activeSession?.postId).toBe(`post-2`)
     expect(agentStore.activeSession?.id).not.toBe(`sess-post-1`)

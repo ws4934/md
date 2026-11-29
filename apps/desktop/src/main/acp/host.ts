@@ -175,7 +175,14 @@ function articleContextLines(postTitle: string | undefined, articlePath: string,
     `Article file path: ${articlePath}`,
     ...(attachmentsText ? [attachmentsText] : []),
     `Edit "${articlePath}" directly on disk to update the article.`,
+    `Start the article with a single \`# \` title line; the editor names the document after it.`,
   ]
+}
+
+function formatOtherTitles(titles: string[] | undefined): string | null {
+  return titles?.length
+    ? `The user already has these articles. Do not write a duplicate: if the request overlaps one of them, take a clearly different topic or angle and give it a different title.\n${titles.map(t => `- ${t}`).join(`\n`)}`
+    : null
 }
 
 /** Article context for a turn; the writing rules ride on the first turn only (agents keep them in history). */
@@ -186,7 +193,10 @@ export function buildPromptContext(
   options?: { imageGenEnabled?: boolean },
 ): string {
   const header = articleContextLines(params.postTitle, articlePath, formatAttachments(params)).join(`\n`)
-  return includeRules ? `${header}\n\n${buildArticleWritingRules(options)}` : header
+  if (!includeRules)
+    return header
+  const others = formatOtherTitles(params.otherTitles)
+  return [header, ...(others ? [others] : []), buildArticleWritingRules(options)].join(`\n\n`)
 }
 
 export function buildPromptText(

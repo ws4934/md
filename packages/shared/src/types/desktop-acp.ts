@@ -219,6 +219,8 @@ export interface AcpPromptParams {
   attachments?: string[]
   content: string
   postTitle: string
+  /** Titles of the user's other articles, so the agent avoids writing a duplicate. */
+  otherTitles?: string[]
 }
 
 export interface DesktopAcpApi {
